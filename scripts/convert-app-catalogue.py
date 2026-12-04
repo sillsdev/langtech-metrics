@@ -32,15 +32,23 @@ What it reads:
   catalogue tracks; it does not track Dictionary/Reading/Keyboard apps over
   time, only Scripture.
 
-The newest Trends row sometimes isn't a real update yet -- just the same
-figures as the previous row, carried forward before that month's count has
-actually been redone (seen in the 2 Nov 2026 export: its "2026-11-02" row is a
-byte-for-byte duplicate of "2026-10-16"). Dropping it is safe and general:
-repeatedly drop the newest row while it exactly matches (apps, langs,
-installs) of the next-newest one. The month this import is filed under is the
-calendar month of the newest *kept* Trends row -- the Summary tables carry no
-date of their own, so they're filed under whatever month the Trends series
-says is current.
+The newest Trends row's date is driven by a live "as of today" formula in the
+sheet, not a value someone deliberately committed -- it shows whatever day the
+workbook was last opened/exported, and sometimes that's still carrying the
+previous figures forward (seen in the 2 Nov 2026 export: its "2026-11-02" row
+is a byte-for-byte duplicate of "2026-10-16"), sometimes it's already ticked
+up to a live, not-yet-final count (seen in the 30 Nov 2026 export, actually
+exported 4 Dec 2026: its "2026-12-04" row differs from "2026-11-30" but is
+still just that day's live figures, not a deliberate snapshot -- confirmed
+with the user Dec 2026). Either way it isn't a real data point, so it's always
+dropped: first, unconditionally drop the newest row if its date is today
+(the day this script runs -- the common case, converting right after
+exporting); then, as a second safety net for a delayed conversion, keep
+dropping the newest row while it exactly matches (apps, langs, installs) of
+the next-newest one. The month this import is filed under is the calendar
+month of the newest *kept* Trends row -- the Summary tables carry no date of
+their own, so they're filed under whatever month the Trends series says is
+current.
 """
 
 import json
@@ -122,8 +130,15 @@ def read_trends(rows):
             "installs": as_int(rows[i][3]),
         })
 
-    # Newest-first in the sheet already; drop a trailing (newest) point that's
-    # an exact carry-forward of the one before it -- see module docstring.
+    # Newest-first in the sheet already. The newest row's date is a live "as of
+    # today" formula, not a deliberate snapshot -- see module docstring --  so
+    # it's always dropped, whether or not it happens to also be an exact
+    # carry-forward of the row before it.
+    today = datetime.now().strftime("%Y-%m-%d")
+    while points and points[0]["date"] == today:
+        dropped = points.pop(0)
+        print(f"Trends: dropping {dropped['date']} -- today's live figures, not a deliberate snapshot.")
+
     while len(points) >= 2 and (points[0]["apps"], points[0]["langs"], points[0]["installs"]) == (
         points[1]["apps"], points[1]["langs"], points[1]["installs"]
     ):
